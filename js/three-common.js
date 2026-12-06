@@ -9,10 +9,16 @@ export const STEP = (2 * Math.PI) / N;
 // Viewport: renderer + camera orbiting a target, rendered only on demand.
 // ---------------------------------------------------------------------------
 export class Viewport {
-  constructor(container, { aspect = 0.62, maxHeight = 640, yaw = 0.5, pitch = 0.45, distance = 8, target = [0, 0, 0], fov = 30, minPitch = -0.2, maxPitch = 1.35 } = {}) {
+  constructor(container, { aspect = 0.62, maxHeight = 640, yaw = 0.5, pitch = 0.45, distance = 8, target = [0, 0, 0], fov = 30, minPitch = -0.2, maxPitch = 1.35, fill = false, zoom = false, minDistance = 2, maxDistance = 40 } = {}) {
     this.container = container;
     this.aspect = aspect;
     this.maxHeight = maxHeight;
+    this.fill = fill;           // size to the container instead of a fixed aspect ratio
+    this.zoom = zoom;           // wheel and pinch zoom (only where it can't hijack page scrolling)
+    this.minDistance = minDistance;
+    this.maxDistance = maxDistance;
+    this.framing = null;        // the last framed view: re-fitted when the window changes shape
+    this.userMoved = false;     // ...unless the user has dragged or zoomed since
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -49,13 +55,59 @@ export class Viewport {
     s.add(fill);
   }
   resize() {
-    const w = this.container.clientWidth;
-    const a = w < 560 ? Math.max(this.aspect, 0.85) : this.aspect;
-    const h = Math.min(this.maxHeight, Math.round(w * a));
+    const w = Math.max(1, this.container.clientWidth);
+    let h;
+    if (this.fill) h = Math.max(1, this.container.clientHeight);
+    else {
+      const a = w < 560 ? Math.max(this.aspect, 0.85) : this.aspect;
+      h = Math.min(this.maxHeight, Math.round(w * a));
+    }
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.dirty = true;
+    // Keep the framed parts in view when the window changes shape.
+    if (this.framing && !this.userMoved) {
+      const o = this.fitOrbit(this.framing);
+      if (this.fly) Object.assign(this.fly.to, { distance: o.distance, target: new THREE.Vector3(...o.target) });
+      else { this.orbit.distance = o.distance; this.orbit.target.set(...o.target); }
+    }
+  }
+  // The orbit that looks at `box` ([[x0,y0,z0],[x1,y1,z1]]) from yaw/pitch, as
+  // close as possible while every corner stays inside the frame.
+  fitOrbit({ yaw, pitch, box, margin = 0.06 }) {
+    const min = new THREE.Vector3(...box[0]), max = new THREE.Vector3(...box[1]);
+    const c = min.clone().add(max).multiplyScalar(0.5);
+    const corners = [];
+    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new THREE.Vector3(x, y, z));
+    const cam = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.1, 200);
+    const dir = new THREE.Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw));
+    const v = new THREE.Vector3();
+    const lim = 1 - margin;
+    // Keep clear of controls floating over the bottom of the canvas.
+    const h = this.renderer.domElement.clientHeight || 1;
+    const floor = -1 + margin + 2 * (this.insetBottom || 0) / h;
+    const fits = (d) => {
+      cam.position.copy(c).addScaledVector(dir, d);
+      cam.lookAt(c);
+      cam.updateMatrixWorld();
+      for (const p of corners) {
+        v.copy(p).applyMatrix4(cam.matrixWorldInverse);
+        if (v.z > -0.3) return false;
+        v.copy(p).project(cam);
+        if (Math.abs(v.x) > lim || v.y > lim || v.y < floor) return false;
+      }
+      return true;
+    };
+    let lo = 0.5, hi = 120;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (fits(m)) hi = m; else lo = m; }
+    return { yaw, pitch, distance: hi, target: [c.x, c.y, c.z] };
+  }
+  // Fly to a framed view (see fitOrbit) and remember it for later resizes.
+  flyToFit(view, dur = 1.1) {
+    this.framing = view;
+    this.userMoved = false;
+    this.flyTo(this.fitOrbit(view), dur);
   }
   updateCamera() {
     const o = this.orbit;
@@ -72,6 +124,22 @@ export class Viewport {
     const ray = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     let drag = null;
+    const touches = new Map(); // pointerId -> {x, y}, for pinch zoom
+    let pinch = null;
+    const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+    const setDistance = (d) => {
+      this.orbit.distance = Math.max(this.minDistance, Math.min(this.maxDistance, d));
+      this.fly = null;
+      this.userMoved = true;
+      this.kick();
+    };
+    if (this.zoom) {
+      dom.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+        setDistance(this.orbit.distance * Math.exp(dy * 0.0015));
+      }, { passive: false });
+    }
     const pick = (e) => {
       const r = dom.getBoundingClientRect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -85,6 +153,16 @@ export class Viewport {
       return null;
     };
     dom.addEventListener('pointerdown', (e) => {
+      if (this.zoom && e.pointerType === 'touch') {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          if (drag && drag.picked && this.onRelease) this.onRelease(e);
+          drag = null;
+          pinch = { spread: spread(), distance: this.orbit.distance };
+          dom.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
       const hit = this.pickables.length ? pick(e) : null;
       if (hit && this.onPick && this.onPick(hit, e)) {
         dom.setPointerCapture(e.pointerId);
@@ -97,6 +175,8 @@ export class Viewport {
       dom.classList.add('dragging');
     });
     dom.addEventListener('pointermove', (e) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && touches.size === 2) { setDistance(pinch.distance * pinch.spread / spread()); return; }
       if (!drag) {
         if (this.pickables.length) dom.style.cursor = pick(e) ? 'pointer' : '';
         return;
@@ -105,16 +185,19 @@ export class Viewport {
       const s = 4 / dom.clientWidth;
       this.orbit.yaw = drag.yaw - (e.clientX - drag.x) * s;
       this.orbit.pitch = Math.max(this.orbit.minPitch, Math.min(this.orbit.maxPitch, drag.pitch + (e.clientY - drag.y) * s));
+      this.userMoved = true;
       this.kick();
     });
     const up = (e) => {
+      touches.delete(e.pointerId);
+      if (pinch) { if (touches.size < 2) pinch = null; drag = null; dom.classList.remove('dragging'); return; }
       if (drag && drag.picked && this.onRelease) this.onRelease(e);
       drag = null;
       dom.classList.remove('dragging');
     };
     dom.addEventListener('pointerup', up);
     dom.addEventListener('pointercancel', up);
-    dom.style.touchAction = 'pan-y';
+    dom.style.touchAction = this.zoom ? 'none' : 'pan-y';
   }
   // Updaters return true while they are still animating.
   addUpdater(fn) { this.updaters.push(fn); }

@@ -2,33 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbfaf6">
 <title>Enigma</title>
 <meta name="description" content="A working, mechanically simulated Enigma machine. Set it up, watch the current flow through the rotors, and send coded messages to your friends.">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-<main class="article app">
+<body class="app-page">
 
-<nav class="topnav"><a href="index.html" aria-current="page">The machine</a><a href="how-it-works.html">How it works</a></nav>
-
-<header class="title">
-  <h1>Enigma</h1>
-  <p class="byline">Set it up · watch it work · send a secret message</p>
+<header class="appbar">
+  <a class="brand" href="index.html">Enigma</a>
+  <nav class="topnav"><a href="index.html" aria-current="page">The machine</a><a href="how-it-works.html">How it works</a></nav>
 </header>
 
-<p>This is a working, mechanically simulated Enigma I, the three-rotor cipher machine of the German army and air force. Set it up one part at a time, and see what each setting does inside the machine. Then type a message and send the code to a friend. Only someone with the same settings can read it. Or start with a message from Bletchley Park that's waiting to be decoded.</p>
-
-<figure class="wide" id="fig-machine"></figure>
-
-<p class="center more">Curious how the rotors, reflector and stepping pawls actually work? <a href="how-it-works.html">Read how Enigma works →</a></p>
-
-<footer class="foot">
-  <p>Rotor and reflector wirings are those of the Enigma I (rotors I–V, reflectors B and C). The mechanical layout is simplified for clarity, but the cipher is exact: a message from this page decodes on any faithful Enigma I simulator with the same settings.</p>
-</footer>
-
+<main class="stage" id="fig-machine">
+  <aside class="panel" id="panel" aria-label="Set up the machine">
+    <p class="lede">A working Enigma I, the three-rotor cipher machine of the German army and air force. Set it up one part at a time and watch what each setting does inside. Then type a message and send the code to a friend: only someone with the same settings can read it.</p>
+  </aside>
 </main>
+
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

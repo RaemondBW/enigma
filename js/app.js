@@ -36,13 +36,17 @@ function readLink() {
 }
 
 const fig = document.getElementById('fig-machine');
+const panel = document.getElementById('panel');
 try {
   machineFigure(fig, {
     initial: { rotors: ['I', 'II', 'III'] },
     hint: false,
-    aspect: 0.56,
+    panel,
     guide: { presets, fromLink: readLink() },
   });
+  panel.append(el('p', { class: 'panel-foot' },
+    'Rotor and reflector wirings are those of the Enigma I (rotors I–V, reflectors B and C). The mechanics are simplified for clarity, but the cipher is exact: a message from this page decodes on any faithful Enigma I simulator. ',
+    el('a', { href: 'how-it-works.html' }, 'Read how Enigma works →')));
 } catch (err) {
   console.error(err);
   fig.append(el('p', { class: 'fig-error' }, 'The machine could not be displayed: ' + err.message));

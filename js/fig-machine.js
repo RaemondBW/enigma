@@ -12,21 +12,28 @@ const REFL_X = ROTOR_X[0] - 0.86;
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const rowX = (i, len) => (i - (len - 1) / 2) * PITCH;
 
+// Camera views. Each frames a box of the machine (world units) from a
+// direction; the distance is worked out to fit whatever the window shape is.
 const CAM = {
   home: { yaw: 0.3, pitch: 0.62, distance: 13.4, target: [-0.95, -0.75, 0.2] },
-  rotors: { yaw: 0.42, pitch: 0.5, distance: 5.4, target: [-0.1, 0.05, -2.35] },
-  rings: { yaw: 0.3, pitch: 0.72, distance: 5.4, target: [0, 0.15, -2.3] },
-  box: { yaw: 0.5, pitch: 0.68, distance: 11.2, target: [-2.3, -0.5, -0.9] },
-  windows: { yaw: 0.0, pitch: 1.0, distance: 4.6, target: [0, 0.15, -2.2] },
-  plugs: { yaw: 0.18, pitch: 0.22, distance: 8.4, target: [0, -0.85, 2.6] },
+  whole: { yaw: 0.3, pitch: 0.62, box: [[-6.05, -1.8, -3.3], [3.4, 0.95, 3.2]] },
+  machine: { yaw: 0.22, pitch: 0.7, box: [[-3.4, -1.8, -3.3], [3.4, 0.9, 3.2]] },
+  box: { yaw: 0.42, pitch: 0.66, box: [[-6.05, -1.8, -3.3], [3.4, 1.9, 3.2]] },
+  rings: { yaw: 0.42, pitch: 0.62, box: [[-1.75, -0.6, -3.1], [1.35, 1.2, -1.6]] },
+  windows: { yaw: 0.0, pitch: 0.95, box: [[-1.7, -0.4, -3.2], [1.4, 1.25, -1.4]] },
+  plugs: { yaw: 0.16, pitch: 0.24, box: [[-3.45, -1.75, 2.4], [3.45, -0.05, 3.3]] },
 };
 
 const STAGES = ['Plugboard', 'Rotor R', 'Rotor M', 'Rotor L', 'Reflector', 'Rotor L', 'Rotor M', 'Rotor R', 'Plugboard'];
 
-export function machineFigure(fig, { settings = false, initial = {}, hint = true, example = null, guide = null, aspect = 0.7 } = {}) {
-  const host = el('div', { class: 'gl-host machine' });
+// panel: when given, the machine fills `fig` (full screen) and every control
+// (guide, message box) goes into this element beside it instead of below.
+export function machineFigure(fig, { settings = false, initial = {}, hint = true, example = null, guide = null, aspect = 0.7, panel = null } = {}) {
+  const host = el('div', { class: 'gl-host machine' + (panel ? ' fill' : '') });
   fig.append(host);
-  const vp = new Viewport(host, Object.assign({ aspect, maxHeight: 760, fov: 30, minPitch: 0.05, maxPitch: 1.45 }, CAM.home));
+  const side = panel || fig;
+  const vp = new Viewport(host, Object.assign({ aspect, maxHeight: 760, fov: 30, minPitch: 0.05, maxPitch: 1.45, fill: !!panel, zoom: !!panel, minDistance: 2.5, maxDistance: 30 }, CAM.home));
+  if (panel) vp.flyToFit(CAM.whole, 0.01);
   const enigma = new Enigma(initial);
   const scene = vp.scene;
   const xrayParts = []; // meshes that fade with the x-ray slider
@@ -631,12 +638,19 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
 
   // ---------------------------------------------------------------- DOM: x-ray, windows, message, output
   const xctl = el('div', { class: 'controls xray-row' });
-  fig.append(xctl);
+  (panel ? host : fig).append(xctl);
   const xraySlider = slider(xctl, { label: 'x-ray', min: 0, max: 1, step: 0.01, value: 0, format: (v) => (v < 0.02 ? 'off' : Math.round(v * 100) + '%'), onInput: setXray });
+  if (panel) {
+    const re = el('button', { type: 'button', class: 'btn ghost small recentre', title: 'Frame this step again' }, 'Re-centre');
+    re.onclick = () => { if (vp.framing) vp.flyToFit(vp.framing, 0.8); };
+    xctl.append(re);
+    // frame the machine above these floating controls
+    new ResizeObserver(() => { vp.insetBottom = xctl.offsetHeight + 12; vp.resize(); vp.kick(); }).observe(xctl);
+  }
   xctl.append(el('span', { class: 'xray-hint' }, 'Fade the case to see the current flow inside: ', el('span', { class: 'c-fwd' }, 'in'), ' and ', el('span', { class: 'c-back' }, 'back out'), '.'));
 
   const info = el('div', { class: 'machine-info' });
-  fig.append(info);
+  side.append(info);
   const windows = el('div', { class: 'windows small' });
   const msgBox = el('div', { class: 'message' });
   info.append(windows, msgBox);
@@ -907,7 +921,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     mode = 'probe';
     probe = idx('A');
     const g = el('div', { class: 'guide' });
-    fig.insertBefore(g, info); // instructions sit right under the machine
+    side.insertBefore(g, info); // instructions sit right under (or beside) the machine
 
     // ---------------- start bar: your own settings or a ready-made message
     const startBar = el('div', { class: 'startbar' });
@@ -1028,7 +1042,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       const code = tapeOut.join('');
       share.append(el('div', { class: 'ci-title' }, 'Send a message'));
       if (!code) {
-        share.append(el('p', { class: 'muted small' }, 'Type something in the box under the machine (or on your keyboard). The lamps that light are your coded message.'));
+        share.append(el('p', { class: 'muted small' }, panel ? 'Type in the box above, on your keyboard, or tap the keys on the machine. The lamps that light are your coded message.' : 'Type something in the box under the machine (or on your keyboard). The lamps that light are your coded message.'));
         if (!incoming) button(share, 'Rewind rotors to the start', () => newMessage(true), 'ghost small');
         return;
       }
@@ -1095,7 +1109,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
           : `Your start position: ${enigma.positions.map(L).join(' ')}.`,
       },
       {
-        key: 'type', cam: CAM.home, title: 'Message',
+        key: 'type', cam: panel ? CAM.whole : CAM.home, title: 'Message',
         affects: [],
         text: `Now type. Every key press turns the rotors, then sends current through the machine, and the lamps spell out the coded message. The Enigma is its own inverse, so typing a coded message into a machine with the same settings gives back the original. There are no spaces or punctuation: operators typed X instead of a space.`,
         controls: () => msgStep,
@@ -1107,7 +1121,8 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     const body = el('div', { class: 'guide-body' });
     const live = el('div', { class: 'guide-live' });
     const actions = el('div', { class: 'guide-actions' });
-    g.append(nav, body, live, actions);
+    if (panel) g.append(nav, body, actions, sheetEl, live); // the current step first, the details after it
+    else g.append(nav, body, live, actions);
     const navItems = steps.map((s, i) => {
       const li = el('li', {}, el('button', { type: 'button' }, el('span', { class: 'n' }, String(i + 1)), s.title));
       li.querySelector('button').onclick = () => go(i);
@@ -1119,6 +1134,10 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       return { s, el: el('div', { class: 'guide-step' }, el('p', {}, s.text), c, el('div', { class: 'guide-status' })) };
     });
     stepEls.forEach((x) => body.append(x.el));
+    if (panel) { // the message box belongs to the last step
+      const typeEl = stepEls[stepEls.length - 1].el;
+      typeEl.insertBefore(info, typeEl.children[1]);
+    }
     syncSettingsUI();
     syncPlugText();
 
@@ -1155,7 +1174,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       cur = i;
       visited.add(i);
       snapshot = alphabet();
-      vp.flyTo(steps[i].cam, 1.1);
+      if (steps[i].cam.box) vp.flyToFit(steps[i].cam, 1.1); else vp.flyTo(steps[i].cam, 1.1);
       ringsOut = steps[i].key === 'rings' ? 1 : 0;
       showRotors();
       if (steps[i].xray && xray < 0.3 && !g.dataset.xrayDone) { g.dataset.xrayDone = '1'; xraySlider.set(steps[i].xray, true); }
