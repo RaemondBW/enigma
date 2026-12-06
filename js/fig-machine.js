@@ -1206,7 +1206,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
           : `Your start position: ${enigma.positions.map(L).join(' ')}.`,
       },
       {
-        key: 'type', cam: panel ? CAM.whole : CAM.home, title: 'Message', xray: [0.6, 0.9], // the current's path through it all
+        key: 'type', cam: panel ? CAM.whole : CAM.home, title: 'Message', xray: [0.25, 0.5], // mostly solid: the lamps carry the result, a hint of the current inside
         affects: [],
         short: `Type your message. The lamps that light are the code. Use X instead of a space.`,
         text: `Now type. Every key press turns the rotors, then sends current through the machine, and the lamps spell out the coded message. The Enigma is its own inverse, so typing a coded message into a machine with the same settings gives back the original. There are no spaces or punctuation: operators typed X instead of a space.`,
