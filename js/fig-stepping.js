@@ -4,7 +4,8 @@ import { el, slider, button, controls, registerKeys, ease, clamp, lerp } from '.
 
 // Pawl kinematics, all in world units (rotor radius = 1).
 const TIP_OUT = 1.12;          // retracted
-const TIP_RIM = D.notchR;      // riding on a notch ring rim
+const RIM_R = 1.03;            // notch ring rim, made to stand well proud of the ratchet teeth here
+const TIP_RIM = RIM_R;         // riding on a notch ring rim: held clear of the ratchet teeth
 const TIP_IN = 0.82;           // fallen into a notch / onto the ratchet
 const Y_REST = -0.08;
 const Y_TOP = TIP_IN * Math.sin(STEP);
@@ -15,12 +16,12 @@ const PAWL_COLORS = [0x3d7cc9, 0x3d7cc9, 0x3d7cc9];
 export function steppingFigure(fig, { positions = [0, 3, 20] } = {}) {
   const host = el('div', { class: 'gl-host' });
   fig.append(host);
-  const vp = new Viewport(host, { aspect: 0.56, yaw: 0.5, pitch: 0.3, distance: 10, target: [0.1, -0.3, 0], fov: 28 });
+  const vp = new Viewport(host, { aspect: 0.56, yaw: 0.42, pitch: 0.62, distance: 9.5, target: [0.1, -0.2, 0.3], fov: 28 });
 
   const enigma = new Enigma({ rotors: ['I', 'II', 'III'], positions });
   const xs = [-1.3, 0, 1.3];
   const rotors = enigma.rotors.map((r, i) => {
-    const m = buildRotor({ notch: r.notch });
+    const m = buildRotor({ notch: r.notch, wheel: false, notchColor: 0xc9a254, notchMark: 0x3d7cc9, rimR: RIM_R });
     m.root.position.x = xs[i];
     vp.scene.add(m.root);
     return m;
@@ -48,16 +49,30 @@ export function steppingFigure(fig, { positions = [0, 3, 20] } = {}) {
     const w = xb - xa;
     const g = new THREE.Group();
     const mat = new THREE.MeshStandardMaterial({ color: PAWL_COLORS[i], roughness: 0.35, metalness: 0.6 });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, 0.1), mat);
-    bar.position.set(0, -0.7, 0.05);
-    g.add(bar);
+    // A wide tip at the top (it spans the ratchet and the next rotor's notch
+    // ring) on a thin arm, so you can see where the tip meets each part.
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.16), mat);
+    tip.position.set(0, -0.06, 0.08);
+    g.add(tip);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.3, 0.08), mat);
+    arm.position.set(0, -0.72, 0.14);
+    g.add(arm);
     // pivot stub
     const pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, w + 0.12, 16).rotateZ(Math.PI / 2), MAT.steel());
     pivot.position.set(0, -1.32, 0.05);
     g.add(pivot);
     g.position.x = (xa + xb) / 2;
     vp.scene.add(g);
-    return { g, mat, target: TIP_IN };
+    // Where the tip lands on the notch ring rim: lights up red when the rim
+    // holds the pawl off the ratchet.
+    let block = null;
+    if (i < 2) {
+      block = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 10), new THREE.MeshStandardMaterial({ color: 0xd0402c, emissive: 0xd0402c, emissiveIntensity: 0.6 }));
+      block.position.set(xb - (xa + xb) / 2 - 0.05, 0, -0.02);
+      block.visible = false;
+      g.add(block);
+    }
+    return { g, mat, block, target: TIP_IN };
   });
   // The bar that lifts all pawls, driven by the key lever.
   const lifter = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.5), MAT.darkSteel());
@@ -95,6 +110,7 @@ export function steppingFigure(fig, { positions = [0, 3, 20] } = {}) {
       p.g.position.y = y;
       p.g.position.z = r;
       p.mat.color.setHex(st.plan || st.committed ? (p.target === TIP_IN ? 0xe0603a : 0x8a9097) : 0x8a9097);
+      if (p.block) p.block.visible = !!(st.plan || st.committed) && p.target === TIP_RIM && Math.abs(r - TIP_RIM) < 0.03;
       if (!st.committed && p.target === TIP_IN && y > 0) rotProgress = Math.asin(clamp(y / TIP_IN, 0, 1)) / STEP;
     });
     lifter.position.set(0.1, pawls[0].g.position.y - 1.45, 1.0);

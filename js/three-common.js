@@ -63,7 +63,11 @@ export class Viewport {
       h = Math.min(this.maxHeight, Math.round(w * a));
     }
     this.renderer.setSize(w, h);
-    this.camera.aspect = w / h;
+    // A panel floating over the left edge: render a wider frame and show only its
+    // right-hand part, so the centre of view sits in the middle of the free area.
+    const il = Math.min(Math.max(0, this.insetLeft || 0), w * 0.6);
+    this.camera.aspect = (w + il) / h;
+    if (il) this.camera.setViewOffset(w + il, h, 0, 0, w, h); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.dirty = true;
     // Keep the framed parts in view when the window changes shape.
@@ -80,13 +84,15 @@ export class Viewport {
     const c = min.clone().add(max).multiplyScalar(0.5);
     const corners = [];
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new THREE.Vector3(x, y, z));
-    const cam = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.1, 200);
+    const cam = this.camera.clone();
     const dir = new THREE.Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw));
     const v = new THREE.Vector3();
     const lim = 1 - margin;
     // Keep clear of controls floating over the bottom of the canvas.
     const h = this.renderer.domElement.clientHeight || 1;
     const floor = -1 + margin + 2 * (this.insetBottom || 0) / h;
+    const w = this.renderer.domElement.clientWidth || 1;
+    const left = -1 + margin + 2 * Math.min(Math.max(0, this.insetLeft || 0), w * 0.6) / w;
     const fits = (d) => {
       cam.position.copy(c).addScaledVector(dir, d);
       cam.lookAt(c);
@@ -95,7 +101,7 @@ export class Viewport {
         v.copy(p).applyMatrix4(cam.matrixWorldInverse);
         if (v.z > -0.3) return false;
         v.copy(p).project(cam);
-        if (Math.abs(v.x) > lim || v.y > lim || v.y < floor) return false;
+        if (v.x > lim || v.x < left || v.y > lim || v.y < floor) return false;
       }
       return true;
     };
@@ -375,7 +381,10 @@ export const ROTOR_DIM = {
   pawlAngle: Math.PI / 2,     // pawls touch the rotors at the front
 };
 
-export function buildRotor({ wiring = null, notch = 16, showWires = false, wireColor = 0xd36b3a, letters = true, contactsLabels = false } = {}) {
+// Options for the stepping figure: `wheel: false` leaves out the thumbwheel (it
+// plays no part in stepping and hides the notch ring), `notchColor` paints the
+// notch ring, and `notchMark` puts a coloured block in the bottom of the notch.
+export function buildRotor({ wiring = null, notch = 16, showWires = false, wireColor = 0xd36b3a, letters = true, contactsLabels = false, wheel: withWheel = true, notchColor = null, notchMark = null, rimR = ROTOR_DIM.notchR } = {}) {
   const D = ROTOR_DIM;
   const root = new THREE.Group();
   const core = new THREE.Group(); // wiring, body, ratchet, pins, thumbwheel
@@ -393,7 +402,7 @@ export function buildRotor({ wiring = null, notch = 16, showWires = false, wireC
     return [a, D.wheelR - 0.035 * (0.5 + 0.5 * Math.cos(a * 52))];
   }, 52 * 8);
   const wheelMesh = new THREE.Mesh(extrudeX(wheel, D.wheelX1 - D.wheelX0, D.wheelX0), MAT.bakelite());
-  core.add(wheelMesh);
+  if (withWheel) core.add(wheelMesh);
 
   // Ratchet: a sawtooth whose radial walls face increasing angle, so a pawl
   // moving up at the front pushes the rotor around by one tooth.
@@ -464,10 +473,34 @@ export function buildRotor({ wiring = null, notch = 16, showWires = false, wireC
   for (let i = 0; i <= S; i++) {
     const a = (i / S) * 2 * Math.PI;
     let d = Math.atan2(Math.sin(a - beta), Math.cos(a - beta));
-    npts.push([a, Math.abs(d) < half ? D.notchRoot : D.notchR]);
+    npts.push([a, Math.abs(d) < half ? D.notchRoot : rimR]);
   }
-  const notchMesh = new THREE.Mesh(extrudeX(polarPoints(npts), D.notchX1 - D.notchX0, D.notchX0), MAT.steel());
+  const notchMat = notchColor === null ? MAT.steel() : new THREE.MeshStandardMaterial({ color: notchColor, roughness: 0.35, metalness: 0.7 });
+  // A ring, not a disc: the open middle leaves the contacts and wires in view.
+  const ringShape = (pts) => {
+    const sh = polarPoints(pts);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, 0.68, 0, Math.PI * 2, true);
+    sh.holes.push(hole);
+    return sh;
+  };
+  const notchMesh = new THREE.Mesh(extrudeX(ringShape(npts), D.notchX1 - D.notchX0, D.notchX0), notchMat);
   ring.add(notchMesh);
+  if (notchColor !== null) keepOpaque.add(notchMesh); // stays solid under x-ray so it can be seen
+  let mark = null;
+  if (notchMark !== null) {
+    const depth = rimR - D.notchRoot;
+    mark = new THREE.Mesh(new THREE.BoxGeometry(D.notchX1 - D.notchX0 + 0.02, depth * 0.55, 2 * D.notchRoot * Math.tan(half) * 0.9),
+      new THREE.MeshStandardMaterial({ color: notchMark, roughness: 0.5, emissive: notchMark, emissiveIntensity: 0.25 }));
+    const place = (b) => {
+      mark.position.copy(polar(b, D.notchRoot + depth * 0.27, (D.notchX0 + D.notchX1) / 2));
+      mark.rotation.set(b, 0, 0);
+    };
+    place(beta);
+    mark.userData.place = place;
+    ring.add(mark);
+    keepOpaque.add(mark);
+  }
 
   // Marker dot on the core next to contact "A" (used by the ring-setting figure)
   const dot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
@@ -487,10 +520,11 @@ export function buildRotor({ wiring = null, notch = 16, showWires = false, wireC
       for (let i = 0; i <= S; i++) {
         const a = (i / S) * 2 * Math.PI;
         const d = Math.atan2(Math.sin(a - beta2), Math.cos(a - beta2));
-        pts2.push([a, Math.abs(d) < half ? D.notchRoot : D.notchR]);
+        pts2.push([a, Math.abs(d) < half ? D.notchRoot : rimR]);
       }
-      notchMesh.geometry = extrudeX(polarPoints(pts2), D.notchX1 - D.notchX0, D.notchX0);
+      notchMesh.geometry = extrudeX(ringShape(pts2), D.notchX1 - D.notchX0, D.notchX0);
       old.dispose();
+      if (mark) mark.userData.place(beta2);
     },
     setTransparency(t) {
       root.traverse((m) => {

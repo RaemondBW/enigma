@@ -259,20 +259,15 @@ export class PathDiagram {
         }
       }
     }
-    // Wires
+    // Wires: each runs inside the box from its contact on the right face to its
+    // contact on the left face, so the whole path is always visible.
     ctx.strokeStyle = COL.wireDark;
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let k = 0; k < n; k++) {
-      const ya = top + (k - s + 0.5) * rh;
-      const yb = ya + wrapDelta(r.fwd[k] - k, n) * rh;
-      for (let m = -2; m <= 2; m++) {
-        const off = m * n * rh;
-        const y0 = mod(ya - top, H) + top + off; // keep copies near the box
-        const dy = yb - ya;
-        if (Math.max(y0, y0 + dy) < top - rh || Math.min(y0, y0 + dy) > top + H + rh) continue;
-        sCurve(ctx, c.x + c.w, y0, c.x, y0 + dy);
-      }
+      const ya = top + (mod(k - s, n) + 0.5) * rh;
+      const yb = top + (mod(r.fwd[k] - s, n) + 0.5) * rh;
+      sCurve(ctx, c.x + c.w, ya, c.x, yb);
     }
     ctx.stroke();
     // Contacts on both faces
@@ -421,34 +416,16 @@ export class PathDiagram {
     seg(COL.back, () => { ctx.moveTo(nextX, y(rows[i])); ctx.lineTo(cols[0].x + cols[0].w * 0.25, y(rows[i])); });
   }
 
-  // Draw the highlighted wire through a rotor or plugboard.
+  // Draw the highlighted wire through a rotor or plugboard: straight from the
+  // contact it enters to the contact it leaves.
   unitSeg(ctx, u, Lay, rIn, rOut, color, lw, backwards) {
     const y = (r) => this.rowY(Lay, r);
     ctx.strokeStyle = color;
     ctx.lineWidth = lw;
-    if (u.type === 'plug') {
-      ctx.beginPath();
-      if (!backwards) sCurve(ctx, u.x + u.w, y(rIn), u.x, y(rOut));
-      else sCurve(ctx, u.x, y(rIn), u.x + u.w, y(rOut));
-      ctx.stroke();
-      return;
-    }
-    // Rotor: follow the actual (possibly wrapping) wire.
-    const r = this.rotors[u.i];
-    const n = this.n;
-    const s = Math.round(r.disp);
-    const H = n * Lay.rh, top = Lay.top;
-    let k, ya, dy;
-    if (!backwards) { k = mod(rIn + s, n); ya = y(rIn); dy = wrapDelta(r.fwd[k] - k, n) * Lay.rh; }
-    else { k = mod(rOut + s, n); ya = y(rOut); dy = wrapDelta(r.fwd[k] - k, n) * Lay.rh; }
-    ctx.save();
     ctx.beginPath();
-    ctx.rect(u.x, top, u.w, H);
-    ctx.clip();
-    ctx.beginPath();
-    for (const m of [-1, 0, 1]) sCurve(ctx, u.x + u.w, ya + m * H, u.x, ya + dy + m * H);
+    if (!backwards) sCurve(ctx, u.x + u.w, y(rIn), u.x, y(rOut));
+    else sCurve(ctx, u.x, y(rIn), u.x + u.w, y(rOut));
     ctx.stroke();
-    ctx.restore();
   }
 
   drawKeys(ctx, c, Lay, path) {

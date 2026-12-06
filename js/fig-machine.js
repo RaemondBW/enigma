@@ -8,7 +8,7 @@ const ROTOR_X = [-0.74, 0, 0.74];
 const ROTOR_Y = 0.12, ROTOR_Z = -2.35;
 const CASE = { x0: -3.4, x1: 3.4, z0: -3.3, z1: 3.15, y0: -1.75 };
 const PLUG_Z = CASE.z1 + 0.01;
-const REFL_X = ROTOR_X[0] - 0.86;
+const REFL_X = ROTOR_X[0] - 0.327; // its contacts press against the left rotor's, as on the real machine
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const rowX = (i, len) => (i - (len - 1) / 2) * PITCH;
 
@@ -49,7 +49,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
   deckShape.lineTo(CASE.x1 - 0.08, CASE.z1 - 0.08);
   deckShape.lineTo(CASE.x0 + 0.08, CASE.z1 - 0.08);
   deckShape.closePath();
-  const hx0 = -1.98, hx1 = 1.5, hz0 = ROTOR_Z - 0.68, hz1 = ROTOR_Z + 0.68;
+  const hx0 = -1.6, hx1 = 1.5, hz0 = ROTOR_Z - 0.68, hz1 = ROTOR_Z + 0.68;
   const hole = new THREE.Path();
   hole.moveTo(hx0, hz0); hole.lineTo(hx0, hz1); hole.lineTo(hx1, hz1); hole.lineTo(hx1, hz0); hole.closePath();
   deckShape.holes.push(hole);
@@ -100,7 +100,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
   const models = {};
   ROTOR_NAMES.forEach((name, k) => {
     const r = new Rotor(name);
-    const m = buildRotor({ wiring: r.fwd, notch: r.notch });
+    const m = buildRotor({ wiring: r.fwd, notch: r.notch, notchColor: 0xc9a254, notchMark: 0x3d7cc9 });
     m.wires.children.forEach((w) => (w.material = wireDim));
     // White dot on the core next to the ring, marking the core's contact "A".
     const dot = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x777777, roughness: 0.3 }));
@@ -121,11 +121,11 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
   });
   const refls = {};
   REFL_NAMES.forEach((name, k) => {
-    const g = buildDisc({ radius: 1.02, width: 0.45, x0: -0.5, color: 0x3a3a3a });
+    const g = buildDisc({ radius: 1.02, width: 0.45, x0: -0.5, color: 0x3a3a3a, pins: 'right' });
     g.scale.setScalar(S);
     g.userData.pick = { type: 'reflModel', name };
     const tag = nameTag('UKW ' + name, true);
-    tag.position.set(-0.27, 1.65, 0);
+    tag.position.set(-0.8, 1.65, 0);
     tag.scale.setScalar(0.62);
     g.add(tag);
     const m = { root: g, name, home: V3(BOX.x, BOX_Y + 0.1 + S * 1.02, boxReflZ(k)), slot: undefined, anim: null };
@@ -346,7 +346,20 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     const s0 = sockets[c].pos, lp = lampPos[c];
     return [V3(s0.x, s0.y, 3.1), V3(s0.x, s0.y, 2.7), V3(lp.x, -0.7, 2.7), V3(lp.x, -0.7, lp.z), V3(lp.x, 0.0, lp.z)];
   };
-  const reflRoute = (a, b) => [contact(X_L_PLATE, a), contact(X_REFL_R, a), contact(X_REFL_R - 0.06, a, 0.3), contact(X_REFL_R - 0.06, b, 0.3), contact(X_REFL_R, b), contact(X_L_PLATE, b)];
+  // Inside the reflector each pair of contacts is joined by a wire that goes
+  // into the disc, crosses over and comes back out. Every pair turns at its own
+  // depth, spread across the whole thickness of the disc, so the wires don't
+  // overlap and can be seen through it with x-ray.
+  const reflDepth = (a, b) => {
+    const pairs = [];
+    enigma.reflector.forEach((y, x) => { if (y > x) pairs.push(x); });
+    const i = Math.max(0, pairs.indexOf(Math.min(a, b)));
+    return X_REFL_R - S * (0.05 + (0.33 * i) / Math.max(1, pairs.length - 1));
+  };
+  const reflRoute = (a, b) => {
+    const xd = reflDepth(a, b);
+    return [contact(X_L_PLATE, a), contact(X_REFL_R, a), contact(xd, a), contact(xd, a, 0.42), contact(xd, b, 0.42), contact(xd, b), contact(X_REFL_R, b), contact(X_L_PLATE, b)];
+  };
 
   // The whole wiring harness, drawn faintly when the case is see-through.
   const harness = new THREE.Group();
@@ -362,7 +375,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
   }
   function rebuildReflHarness() {
     for (const c of [...reflHarness.children]) { reflHarness.remove(c); c.geometry.dispose(); }
-    enigma.reflector.forEach((b2, a2) => { if (b2 > a2) tube(reflRoute(a2, b2), harnessMat, 0.007, reflHarness); });
+    enigma.reflector.forEach((b2, a2) => { if (b2 > a2) tube(reflRoute(a2, b2), wireDim, 0.008, reflHarness); });
   }
   rebuildReflHarness();
 
@@ -382,9 +395,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       slotModel(i).wires.children[mod(row + R[i].shift)].material = glowFwd;
     });
     const rr = reflRoute(p[4], p[5]);
-    const mid = rr[2].clone().lerp(rr[3], 0.5);
-    tube([rr[0], rr[1], rr[2], mid], glowFwd);
-    tube([mid, rr[3], rr[4], rr[5]], glowBack);
+    const mid = rr[3].clone().lerp(rr[4], 0.5);
+    tube([rr[0], rr[1], rr[2], rr[3], mid], glowFwd);
+    tube([mid, rr[4], rr[5], rr[6], rr[7]], glowBack);
     [[0, p[5]], [1, p[6]], [2, p[7]]].forEach(([i, row]) => {
       slotModel(i).wires.children[R[i].inv[mod(row + R[i].shift)]].material = glowBack;
     });
@@ -437,6 +450,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       m.set(r.pos + p, ringDisp[i]);
       m.ring.position.x = -0.5 * Math.max(ease(ringLift[i]), ringsOut * 0.25);
     });
+    // The reflector sits flush against the left rotor: slide it aside while that ring is pulled out.
+    const rf = refls[enigma.reflectorName];
+    if (rf && !rf.anim && rf.slot === 0) rf.root.position.x = REFL_X - S * 0.5 * Math.max(ease(ringLift[0]), ringsOut * 0.25);
   }
   vp.addUpdater((dt) => {
     let busy = false;
@@ -942,6 +958,8 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       banner.innerHTML = '';
       if (source === 'own') {
         banner.append(el('span', {}, 'Choose any settings you like, step by step, then type a message. You get a code and a link to send to a friend.'));
+      } else if (panel) {
+        banner.append(el('span', {}, target ? 'Follow the key sheet on the left, one step at a time.' : 'Read the note on the left, then set up the machine.'));
       } else if (incoming) {
         banner.append(el('span', {}, incoming.note || ''));
         if (target) button(banner, 'Skip the setup and decode it', () => { applyConfig(target); go(4); }, 'small');
@@ -959,6 +977,43 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     // ---------------- key sheet: the one you follow, or the one you're making
     const sheetEl = el('div', { class: 'keysheet' });
     g.append(sheetEl);
+    // On the full-screen page the note and the key sheet lie on a sheet of paper
+    // to the left of the machine; the camera frames the machine beside it.
+    let dock = null, noteEl = null;
+    if (panel) {
+      dock = el('div', { class: 'sheet-dock' });
+      const tab = el('button', { type: 'button', class: 'sheet-tab', 'aria-expanded': 'true' });
+      const paper = el('div', { class: 'paper' });
+      noteEl = el('div', { class: 'paper-note' });
+      const close = el('button', { type: 'button', class: 'paper-close', 'aria-label': 'Put the sheet away' }, '×');
+      paper.append(close, noteEl, sheetEl);
+      dock.append(tab, paper);
+      host.append(dock);
+      const roomy = () => host.clientWidth >= 720 && host.clientHeight >= 420;
+      let open = roomy();
+      const setOpen = (o) => {
+        open = o;
+        dock.classList.toggle('open', o);
+        tab.setAttribute('aria-expanded', String(o));
+        tab.textContent = target ? 'Key sheet' : incoming ? 'Note' : 'Your key sheet';
+        if (dock.fit) dock.fit();
+      };
+      dock.refreshTab = () => setOpen(open);
+      tab.onclick = () => setOpen(true);
+      close.onclick = () => setOpen(false);
+      setOpen(open);
+      let wasRoomy = roomy();
+      const fit = () => {
+        const r = roomy();
+        if (r !== wasRoomy) { wasRoomy = r; setOpen(r); }
+        // beside the machine when there's room; over it (no inset) on small screens
+        const want = open && r ? paper.offsetWidth + 16 : 0;
+        if (want !== (vp.insetLeft || 0)) { vp.insetLeft = want; vp.resize(); vp.kick(); }
+      };
+      const ro = new ResizeObserver(fit);
+      ro.observe(host); ro.observe(paper);
+      dock.fit = fit;
+    }
     const fmtRings = (r) => r.map((v) => String(v + 1).padStart(2, '0')).join(' ');
     const fmtPlugs = (p) => p.map(([a, b]) => L(a) + L(b)).join(' ') || 'none';
     const current = () => ({
@@ -969,9 +1024,18 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     function renderSheet() {
       const sh = target || current();
       sheetEl.innerHTML = '';
+      if (noteEl) {
+        noteEl.innerHTML = '';
+        if (incoming) {
+          noteEl.append(el('div', { class: 'paper-kicker' }, source === 'link' ? 'Message from a friend' : 'Message'),
+            el('div', { class: 'paper-title' }, incoming.title), el('p', {}, incoming.note || ''));
+          if (target) button(noteEl, 'Skip the setup and decode it', () => { applyConfig(target); go(4); }, 'small');
+        }
+        dock.refreshTab();
+      }
       const head = el('div', { class: 'keysheet-head' },
-        el('div', { class: 'keysheet-title' }, target ? 'Key sheet to follow' : 'Your key sheet'),
-        target ? null : el('span', { class: 'keysheet-sub' }, 'Whoever reads your message needs exactly these settings.'));
+        el('div', { class: 'keysheet-title' }, target ? 'Key sheet to follow' : incoming ? 'Settings not included · your machine' : 'Your key sheet'),
+        target ? null : el('span', { class: 'keysheet-sub' }, incoming ? 'Ask the sender for theirs and set these to match.' : 'Whoever reads your message needs exactly these settings.'));
       if (!target) {
         const rb = el('button', { type: 'button', class: 'btn ghost small' }, 'Random settings');
         rb.onclick = () => { applyConfig(randomKey()); go(cur); };
@@ -1084,7 +1148,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       {
         key: 'rings', cam: CAM.rings, title: 'Rings',
         affects: [1, 2, 3, 5, 6, 7],
-        text: `Each rotor is really two parts: the wiring core (the black body with the brass contacts and the wires) and the lettered ring around it, held on by a spring clip. The ring setting is which of 26 positions you clip the ring in, i.e. how far the letters are turned relative to the wires. The white dot marks the core's contact A. At setting 01 it sits under the letter A, at 03 under C. The window only ever shows the ring, but the current only goes through the core. So after changing the setting, the same window letter means a different wiring position, and every rotor stage lands on a different wire. The turnover notch is cut into the ring, so it moves with the letters, not with the wires.`,
+        text: `Each rotor is really two parts: the wiring core (the black body with the brass contacts and the wires) and the lettered ring around it, held on by a spring clip. The ring setting is which of 26 positions you clip the ring in, i.e. how far the letters are turned relative to the wires. The white dot marks the core's contact A. At setting 01 it sits under the letter A, at 03 under C. The window only ever shows the ring, but the current only goes through the core. So after changing the setting, the same window letter means a different wiring position, and every rotor stage lands on a different wire. The turnover notch is cut into the brass notch ring fixed to the lettered ring (the notch is marked in blue), so it moves with the letters, not with the wires.`,
         controls: ringPicker,
         status: () => target
           ? (checks.rings() ? null : `The sheet says ${fmtRings(target.rings)}.`)
@@ -1121,7 +1185,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     const body = el('div', { class: 'guide-body' });
     const live = el('div', { class: 'guide-live' });
     const actions = el('div', { class: 'guide-actions' });
-    if (panel) g.append(nav, body, actions, sheetEl, live); // the current step first, the details after it
+    if (panel) g.append(nav, body, actions, live); // the current step first, the details after it; the sheet is on the left
     else g.append(nav, body, live, actions);
     const navItems = steps.map((s, i) => {
       const li = el('li', {}, el('button', { type: 'button' }, el('span', { class: 'n' }, String(i + 1)), s.title));

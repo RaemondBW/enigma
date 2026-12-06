@@ -40,7 +40,7 @@
 
 <figure id="fig-mini-rotor"></figure>
 
-<p>In this version the drum advances by one step <em>before</em> each key closes its circuit, and you can see the stripes slide past. Notice what happens to the <span class="c-fwd">highlighted wire</span> when its end goes off the top of the drum: it comes back in at the bottom. The diagram is a cylinder that has been cut open and laid flat.</p>
+<p>In this version the drum advances by one step <em>before</em> each key closes its circuit, and you can see the stripes slide past. Every wire shifts up one contact with each step, and the one at the top comes round to the bottom, because the drum is round: this diagram shows its surface laid flat. Follow the <span class="c-fwd">highlighted wire</span> to see where each key's current goes.</p>
 
 <p>Try pressing the same key a few times. The output changes on every press, because the substitution itself changes after every letter. This is a <em>polyalphabetic</em> cipher, and the drum is called a <strong>rotor</strong>.</p>
 
@@ -80,7 +80,7 @@
 
 <h2>The stepping mechanism</h2>
 
-<p>I've been saying the rotors "step", but nothing in the machine counts letters. The rotors are pushed around by three little levers called <strong>pawls</strong>, which are linked to the keys. Pressing any key lifts all three pawls at once. Whether a pawl actually catches anything depends on the notches. Here's the mechanism seen from the front, with the case removed:</p>
+<p>I've been saying the rotors "step", but nothing in the machine counts letters. The rotors are pushed around by three little levers called <strong>pawls</strong>, which are linked to the keys. Pressing any key lifts all three pawls at once. Whether a pawl actually catches anything depends on the notches. Here's the mechanism seen from the front, with the case removed. To make the parts easy to tell apart, I've left out the thumbwheels, painted each rotor's notch ring <span style="color:#a8842f;font-weight:600">brass</span> and marked its single notch in <span class="c-back">blue</span>. The grey sawtooth wheels are the ratchets. All the ratchets are identical; only the notches decide whether a pawl catches.</p>
 
 <figure class="wide" id="fig-stepping"></figure>
 
@@ -88,7 +88,7 @@
 
 <p>The rightmost pawl has nothing to stop it. It always falls onto the ratchet of the right rotor and pushes it around by one tooth, which is exactly 1/26 of a turn.</p>
 
-<p>The other two pawls each sit across a gap between two rotors. Each one is wide enough to reach the ratchet of the rotor on its left <em>and</em> the notch ring of the rotor on its right. Most of the time the pawl rides on the smooth rim of that notch ring. The rim holds it too far out to catch any ratchet teeth, so it rises without effect. Those pawls are drawn in <span class="muted">grey</span>.</p>
+<p>The other two pawls each sit across a gap between two rotors. Each one is wide enough to reach the ratchet of the rotor on its left <em>and</em> the notch ring of the rotor on its right. Most of the time the pawl rides on the smooth rim of that notch ring. The rim holds it too far out to catch any ratchet teeth, so it rises without effect. Those pawls are drawn in <span class="muted">grey</span>, with a <span style="color:#d0402c;font-weight:600">red dot</span> where the brass rim stops them: you can see the tip swing in, land on the rim, and slide up past the ratchet teeth without touching them.</p>
 
 <p>But when the notch of the right-hand rotor sits exactly under the pawl, the pawl drops into it and <span class="c-fwd">engages</span>. It is now deep enough to catch the ratchet of the rotor on its left, and that rotor moves too. This is how the middle rotor turns over once the right rotor reaches its notch letter.</p>
 
