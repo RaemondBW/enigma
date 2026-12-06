@@ -5,6 +5,7 @@ import { el, button, controls } from './ui.js';
 import { rotorFigure } from './fig-rotor3d.js';
 import { steppingFigure } from './fig-stepping.js';
 import { plugboardFigure } from './fig-plugboard.js';
+import { machineFigure } from './fig-machine.js';
 
 const $ = (id) => document.getElementById(id);
 const safe = (name, fn) => {
@@ -19,6 +20,15 @@ const safe = (name, fn) => {
 const MINI = 'ABCDEF';
 const MINI_WIRING = [3, 5, 0, 4, 1, 2];   // A->D, B->F, C->A, ...
 const MINI_REFLECTOR = [3, 5, 4, 0, 2, 1]; // A<->D, B<->F, C<->E
+
+// The whole machine, at the top of the page
+safe('fig-machine', () => {
+  const fig = $('fig-machine');
+  machineFigure(fig, { initial: { rotors: ['I', 'II', 'III'] }, hero: true, hint: false, aspect: 0.44 });
+  fig.append(el('figcaption', {},
+    'The Enigma I. Drag to look around, and click a key to light a lamp. ',
+    el('a', { href: 'machine.html' }, 'Set one up and send a message →')));
+});
 
 // Fixed scrambler
 safe('fig-fixed', () => {

@@ -22,18 +22,20 @@ const CAM = {
   rings: { yaw: 0.42, pitch: 0.62, box: [[-1.75, -0.6, -3.1], [1.35, 1.2, -1.6]] },
   windows: { yaw: 0.0, pitch: 0.95, box: [[-1.7, -0.4, -3.2], [1.4, 1.25, -1.4]] },
   plugs: { yaw: 0.16, pitch: 0.24, box: [[-3.45, -1.75, 2.4], [3.45, -0.05, 3.3]] },
+  hero: { yaw: 0.3, pitch: 0.5, box: [[-6.05, -1.8, -2.2], [3.4, 0.2, 3.2]] },
 };
 
 const STAGES = ['Plugboard', 'Rotor R', 'Rotor M', 'Rotor L', 'Reflector', 'Rotor L', 'Rotor M', 'Rotor R', 'Plugboard'];
 
 // panel: when given, the machine fills `fig` (full screen) and every control
 // (guide, message box) goes into this element beside it instead of below.
-export function machineFigure(fig, { settings = false, initial = {}, hint = true, example = null, guide = null, aspect = 0.7, panel = null } = {}) {
+export function machineFigure(fig, { settings = false, initial = {}, hint = true, example = null, guide = null, aspect = 0.7, panel = null, hero = false } = {}) {
   const host = el('div', { class: 'gl-host machine' + (panel ? ' fill' : '') });
   fig.append(host);
   const side = panel || fig;
   const vp = new Viewport(host, Object.assign({ aspect, maxHeight: 760, fov: 30, minPitch: 0.05, maxPitch: 1.45, fill: !!panel, zoom: !!panel, minDistance: 2.5, maxDistance: 30 }, CAM.home));
   if (panel) vp.flyToFit(CAM.whole, 0.01);
+  else if (hero) { vp.minSmallAspect = 0.62; vp.resize(); vp.flyToFit(CAM.hero, 0.01); }
   const enigma = new Enigma(initial);
   const scene = vp.scene;
   const xrayParts = []; // meshes that fade with the x-ray slider
@@ -231,10 +233,11 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       const x = rowX(i, row.length);
       const g = new THREE.Group();
       g.position.set(x, 0, keyZ[ri]);
-      const stem = new THREE.Mesh(stemGeo, chrome);
-      stem.position.y = 0.12;
-      g.add(stem);
       const cap = new THREE.Group();
+      // the stem hangs from the cap and slides down into the deck with it
+      const stem = new THREE.Mesh(stemGeo, chrome);
+      stem.position.y = -0.235;
+      cap.add(stem);
       const tex = labelTexture(ch, { bg: '#151515', fg: '#f2efe6', size: 128, circle: true });
       const side = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.4 });
       cap.add(new THREE.Mesh(capGeo, [side, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 }), side]));

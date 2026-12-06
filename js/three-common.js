@@ -59,7 +59,7 @@ export class Viewport {
     let h;
     if (this.fill) h = Math.max(1, this.container.clientHeight);
     else {
-      const a = w < 560 ? Math.max(this.aspect, 0.85) : this.aspect;
+      const a = w < 560 ? Math.max(this.aspect, this.minSmallAspect ?? 0.85) : this.aspect;
       h = Math.min(this.maxHeight, Math.round(w * a));
     }
     this.renderer.setSize(w, h);
