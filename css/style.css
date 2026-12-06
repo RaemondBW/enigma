@@ -640,3 +640,5 @@ p.small { margin: 0; line-height: 1.5; }
 }
 .gl-host.fill .xray-row .slider-label { flex-shrink: 0; }
 .gl-host.fill .xray-row .slider input[type=range] { min-width: 0; }
+.msg-step:empty { display: none; }
+.panel .guide-step .msg-step + .machine-info { margin-top: 14px; }

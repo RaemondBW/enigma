@@ -1038,7 +1038,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
         target ? null : el('span', { class: 'keysheet-sub' }, incoming ? 'Ask the sender for theirs and set these to match.' : 'Whoever reads your message needs exactly these settings.'));
       if (!target) {
         const rb = el('button', { type: 'button', class: 'btn ghost small' }, 'Random settings');
-        rb.onclick = () => { applyConfig(randomKey()); go(cur); };
+        rb.onclick = () => { applyConfig(randomKey()); go(steps.length - 1); }; // settings done: straight to typing
         head.append(rb);
       }
       sheetEl.append(head);
@@ -1088,9 +1088,11 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
 
     // ---------------- message step: decode an incoming message, write your own, share it
     const msgStep = el('div', { class: 'msg-step' });
+    const cipherSlot = el('div', { class: 'msg-step' }); // the message to type, shown above the keys-pressed box
     let shareWithKey = true;
     function renderMsgStep() {
       msgStep.innerHTML = '';
+      cipherSlot.innerHTML = '';
       if (incoming) {
         const card = el('div', { class: 'cipher-inline' },
           el('div', { class: 'ci-title' }, 'Message to decode: ' + incoming.title),
@@ -1099,10 +1101,21 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
         card.append(row);
         autoBtn = button(row, auto ? 'Stop' : 'Auto-type it', () => { if (auto) { stopAuto(); return; } newMessage(true); autoType(incoming.cipher); });
         button(row, 'Rewind and clear', () => newMessage(true), 'ghost');
-        msgStep.append(card);
+        cipherSlot.append(card);
       }
       const share = el('div', { class: 'share' });
       msgStep.append(share);
+      // Typing the incoming code lights up the plain text. That's a decoded
+      // message, not a new code to send, so it gets no share link.
+      const typed = tapeIn.join('');
+      if (incoming && typed && incoming.cipher.startsWith(typed)) {
+        const whole = typed.length === incoming.cipher.length;
+        share.append(el('div', { class: 'ci-title' }, 'Decoded message'),
+          el('div', { class: 'cipher-text mono' }, tapeOut.join('').replace(/(.{5})/g, '$1 ').trim()),
+          el('p', { class: 'muted small' }, (whole ? 'That\'s the whole message. ' : `${typed.length} of ${incoming.cipher.length} letters so far. `) +
+            'To send a reply, press Rewind and clear and type your answer: the lamps give you a new code and a link to send.'));
+        return;
+      }
       const code = tapeOut.join('');
       share.append(el('div', { class: 'ci-title' }, 'Send a message'));
       if (!code) {
@@ -1201,7 +1214,8 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     if (panel) { // the message box belongs to the last step
       const typeEl = stepEls[stepEls.length - 1].el;
       typeEl.insertBefore(info, typeEl.children[1]);
-    }
+      typeEl.insertBefore(cipherSlot, info); // the message to type comes first, then the keys you press
+    } else msgStep.parentNode.insertBefore(cipherSlot, msgStep);
     syncSettingsUI();
     syncPlugText();
 
