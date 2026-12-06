@@ -432,7 +432,8 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
 
   // ---------------------------------------------------------------- state & animation
   // mode: 'type'  – keys step the rotors and add to the message
-  //       'probe' – keys only send a test current (used while setting up)
+  //       'probe' – setting up: keys still step the rotors and light a lamp,
+  //                 like the real machine, but aren't added to the message
   let mode = 'type';
   const st = { key: null, source: 'key', t: 0, plan: null, committed: false, lit: null, path: null, releaseQueued: false, selSocket: null };
   const tapeIn = [], tapeOut = [];
@@ -484,18 +485,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
   }
 
   function keyDown(k, source = 'key') {
-    if (mode === 'probe') {
-      if (st.key !== null) keyUp(true);
-      st.key = k; st.committed = true; st.plan = null;
-      probe = k;
-      light(enigma.trace(k));
-      changed();
-      vp.kick();
-      return;
-    }
     if (st.key !== null) finishPress();
     if (source !== 'auto') stopAuto();
-    if (tapeIn.length === 0) msgStart = enigma.positions;
+    if (mode === 'type' && tapeIn.length === 0) msgStart = enigma.positions;
     st.key = k; st.source = source; st.t = 0; st.committed = false; st.releaseQueued = false;
     st.plan = enigma.stepPlan();
     st.before = alphabet();
@@ -512,6 +504,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
     const path = enigma.trace(st.key);
     light(path);
     st.lastBefore = st.before;
+    if (mode === 'probe') { probe = st.key; renderWindows(); changed(); return; } // setting up: not part of the message
     tapeIn.push(L(st.key)); tapeOut.push(L(path[9]));
     if (st.source !== 'text' && msgIn) msgIn.value += L(st.key);
     renderTape();
@@ -1353,7 +1346,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       const sub = live.querySelector('.live-sub');
       sub.textContent = mode === 'type'
         ? (tapeIn.length ? 'highlighted letters changed with the last key press' : 'type a letter to see it change')
-        : 'highlighted letters changed in this step · click a letter to test it (the rotors don\'t move while you set up)';
+        : 'highlighted letters changed in this step · click a letter to trace it without turning the rotors';
       alphaEl.innerHTML = '';
       for (let c = 0; c < 26; c++) {
         const changedCell = ref && ref[c] !== now[c];
@@ -1382,7 +1375,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       }
     }
 
-    inputAllowed = () => true; // during setup, keys only send a test current
+    inputAllowed = () => true; // keys always work: they step the rotors even during setup
     listeners.push(() => update());
     light(enigma.trace(probe));
 
