@@ -1,3 +1,4 @@
+import './github.js';
 // The machine page: set up an Enigma, see it work, send a message.
 import { idx, parsePlugboard, decodeKey } from './enigma.js';
 import { machineFigure } from './fig-machine.js';
@@ -46,7 +47,7 @@ try {
   });
   panel.append(el('p', { class: 'panel-foot' },
     'Rotor and reflector wirings are those of the Enigma I (rotors I–V, reflectors B and C). The mechanics are simplified for clarity, but the cipher is exact: a message from this page decodes on any faithful Enigma I simulator. ',
-    el('a', { href: 'how-it-works.html' }, 'Read how Enigma works →')));
+    el('a', { href: 'index.html' }, 'Read how Enigma works →')));
 } catch (err) {
   console.error(err);
   fig.append(el('p', { class: 'fig-error' }, 'The machine could not be displayed: ' + err.message));

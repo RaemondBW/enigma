@@ -1,5 +1,10 @@
 // Small DOM helpers shared by all figures.
 
+// Safari ignores maximum-scale for pinches; block page zoom there too (the 3D
+// figures handle their own pinch-to-zoom through pointer events).
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('gesturechange', (e) => e.preventDefault());
+
 export function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {

@@ -409,6 +409,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
 
   // ---------------------------------------------------------------- x-ray
   let xray = 0;
+  let rotorMix = 1; // how far the rotors fade relative to the case (per setup step)
   function setXray(t) {
     xray = t;
     for (const m of xrayParts) {
@@ -418,7 +419,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       m.material.depthWrite = t < 0.3;
       if (was !== m.material.transparent) m.material.needsUpdate = true;
     }
-    Object.values(models).forEach((m) => m.setTransparency(t));
+    Object.values(models).forEach((m) => m.setTransparency(t * rotorMix));
     pathGroup.visible = t > 0.02;
     harness.visible = t > 0.02;
     harnessMat.opacity = Math.min(0.75, t);
@@ -656,6 +657,25 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
   const xctl = el('div', { class: 'controls xray-row' });
   (panel ? host : fig).append(xctl);
   const xraySlider = slider(xctl, { label: 'x-ray', min: 0, max: 1, step: 0.01, value: 0, format: (v) => (v < 0.02 ? 'off' : Math.round(v * 100) + '%'), onInput: setXray });
+  // Ease the x-ray (and how much the rotors fade with it) to a step's level.
+  let xTween = null;
+  function easeXray(to, mix = 1, dur = 0.7) {
+    xTween = { from: xray, to, mixFrom: rotorMix, mixTo: mix, k: 0, dur };
+    vp.kick();
+  }
+  xraySlider.input.addEventListener('input', () => { if (xTween) { rotorMix = xTween.mixTo; xTween = null; setXray(xraySlider.value); } });
+  vp.addUpdater((dt) => {
+    if (!xTween) return false;
+    const w = xTween;
+    w.k = Math.min(1, w.k + dt / w.dur);
+    const e = ease(w.k);
+    rotorMix = w.mixFrom + (w.mixTo - w.mixFrom) * e;
+    const v = w.from + (w.to - w.from) * e;
+    xraySlider.set(v);
+    setXray(v);
+    if (w.k >= 1) xTween = null;
+    return !!xTween;
+  });
   if (panel) {
     const re = el('button', { type: 'button', class: 'btn ghost small recentre', title: 'Frame this step again' }, 'Re-centre');
     re.onclick = () => { if (vp.framing) vp.flyToFit(vp.framing, 0.8); };
@@ -1150,8 +1170,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
 
     const steps = [
       {
-        key: 'rotors', cam: CAM.box, title: 'Rotors', xray: 0.55,
+        key: 'rotors', cam: CAM.box, title: 'Rotors', xray: [0.55, 1], // see each rotor's wiring
         affects: [1, 2, 3, 4, 5, 6, 7],
+        short: `Choose three of the five rotors and the order they go in. Click a slot, then a rotor, on a card below or in the box on the machine.`,
         text: `On a real Enigma you open the lid, lift the three rotors off their spindle, and choose new ones from the wooden box that comes with the machine. There are five rotors, numbered I to V. They look the same from the outside, but each has its own pattern of 26 wires inside, drawn on the cards below. Click a slot, then a rotor (on a card, or in the box itself) to put it in. Every letter passes through all three twice, so swapping one changes almost the whole alphabet underneath. The reflector at the far left can be swapped the same way, but it rarely was. Most units only ever used B.`,
         controls: rotorPicker,
         status: () => target
@@ -1159,8 +1180,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
           : `Your machine: rotors ${enigma.rotors.map((r) => r.name).join(' ')}, reflector ${enigma.reflectorName}.`,
       },
       {
-        key: 'rings', cam: CAM.rings, title: 'Rings',
+        key: 'rings', cam: CAM.rings, title: 'Rings', xray: [0.6, 0.3], // rotors mostly solid: letters, dot and notch readable
         affects: [1, 2, 3, 5, 6, 7],
+        short: `Set where each lettered ring is clipped onto its rotor's wiring. Turn the rings with the arrows.`,
         text: `Each rotor is really two parts: the wiring core (the black body with the brass contacts and the wires) and the lettered ring around it, held on by a spring clip. The ring setting is which of 26 positions you clip the ring in, i.e. how far the letters are turned relative to the wires. The white dot marks the core's contact A. At setting 01 it sits under the letter A, at 03 under C. The window only ever shows the ring, but the current only goes through the core. So after changing the setting, the same window letter means a different wiring position, and every rotor stage lands on a different wire. The turnover notch is cut into the brass notch ring fixed to the lettered ring (the notch is marked in blue), so it moves with the letters, not with the wires.`,
         controls: ringPicker,
         status: () => target
@@ -1168,8 +1190,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
           : `Your ring settings: ${fmtRings(enigma.rotors.map((r) => r.ring))}.`,
       },
       {
-        key: 'plugs', cam: CAM.plugs, title: 'Plugboard',
+        key: 'plugs', cam: CAM.plugs, title: 'Plugboard', xray: [0.7, 0.5], // the wires behind the front panel
         affects: [0, 8],
+        short: `Plug cables between pairs of letters to swap them. Type the pairs, or click two sockets on the front of the machine.`,
         text: `Behind each socket on the front panel are two wires: one from that letter's key and one to the entry wheel. Without a cable, a spring connects them straight through. Plugging in a cable between two sockets crosses them over, so the two letters swap, once before the current enters the rotors and again after it comes back. The army used ten cables. Type the pairs, or click two sockets on the machine.`,
         controls: plugControls,
         status: () => target
@@ -1177,8 +1200,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
           : `${enigma.plugPairs().length} cable${enigma.plugPairs().length === 1 ? '' : 's'} plugged in.`,
       },
       {
-        key: 'positions', cam: CAM.windows, title: 'Start position',
+        key: 'positions', cam: CAM.windows, title: 'Start position', xray: [0.35, 0], // solid rotors: the window letters are clear
         affects: [1, 2, 3, 5, 6, 7],
+        short: `Turn the rotors until the windows show the starting letters. Use the arrows, or click the rotors on the machine.`,
         text: `Finally, turn each rotor by its thumbwheel until the windows show the starting letters. From here on the rotors move by themselves: every key press turns the right rotor one step, and the others now and then. Whoever decodes your message has to start from exactly the same letters. Use the arrows, or click the rotors on the machine.`,
         controls: positionControls,
         status: () => target
@@ -1186,8 +1210,9 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
           : `Your start position: ${enigma.positions.map(L).join(' ')}.`,
       },
       {
-        key: 'type', cam: panel ? CAM.whole : CAM.home, title: 'Message',
+        key: 'type', cam: panel ? CAM.whole : CAM.home, title: 'Message', xray: [0.6, 0.9], // the current's path through it all
         affects: [],
+        short: `Type your message. The lamps that light are the code. Use X instead of a space.`,
         text: `Now type. Every key press turns the rotors, then sends current through the machine, and the lamps spell out the coded message. The Enigma is its own inverse, so typing a coded message into a machine with the same settings gives back the original. There are no spaces or punctuation: operators typed X instead of a space.`,
         controls: () => msgStep,
         status: () => null,
@@ -1206,9 +1231,38 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       nav.append(li);
       return li;
     });
-    const stepEls = steps.map((s) => {
+    // On the full-screen page each step shows a short instruction; the full
+    // explanation opens in a dialog, so the panel stays short on phones.
+    let explain = null;
+    if (panel) {
+      explain = el('dialog', { class: 'explain', 'aria-labelledby': 'explain-title' });
+      const close = el('button', { type: 'button', class: 'explain-close', 'aria-label': 'Close' }, '×');
+      close.onclick = () => explain.close();
+      explain.addEventListener('click', (e) => { if (e.target === explain) explain.close(); }); // click outside
+      explain.append(close, el('div', { class: 'explain-kicker' }), el('h2', { id: 'explain-title', tabindex: '-1', autofocus: '' }), el('div', { class: 'explain-body' }),
+        el('p', { class: 'explain-foot' }, el('a', { href: 'index.html' }, 'Read the full illustrated explanation →')));
+      document.body.append(explain);
+    }
+    function openExplain(i) {
+      const s = steps[i];
+      explain.querySelector('.explain-kicker').textContent = `Step ${i + 1} of ${steps.length}`;
+      explain.querySelector('h2').textContent = s.title;
+      const b = explain.querySelector('.explain-body');
+      b.innerHTML = '';
+      const sents = s.text.split(/(?<=\.) (?=[A-Z])/);
+      const paras = [];
+      sents.forEach((sent, k) => { if (k % 3 === 0) paras.push([]); paras[paras.length - 1].push(sent); });
+      if (paras.length > 1 && paras[paras.length - 1].length === 1) paras[paras.length - 2].push(...paras.pop()); // no one-line tail
+      paras.forEach((p) => b.append(el('p', {}, p.join(' '))));
+      explain.showModal();
+      explain.scrollTop = 0;
+    }
+    const stepEls = steps.map((s, i) => {
       const c = s.controls();
-      return { s, el: el('div', { class: 'guide-step' }, el('p', {}, s.text), c, el('div', { class: 'guide-status' })) };
+      const intro = panel
+        ? el('p', {}, s.short, ' ', el('button', { type: 'button', class: 'more-link', onclick: () => openExplain(i) }, 'How this works'))
+        : el('p', {}, s.text);
+      return { s, el: el('div', { class: 'guide-step' }, intro, c, el('div', { class: 'guide-status' })) };
     });
     stepEls.forEach((x) => body.append(x.el));
     if (panel) { // the message box belongs to the last step
@@ -1255,7 +1309,7 @@ export function machineFigure(fig, { settings = false, initial = {}, hint = true
       if (steps[i].cam.box) vp.flyToFit(steps[i].cam, 1.1); else vp.flyTo(steps[i].cam, 1.1);
       ringsOut = steps[i].key === 'rings' ? 1 : 0;
       showRotors();
-      if (steps[i].xray && xray < 0.3 && !g.dataset.xrayDone) { g.dataset.xrayDone = '1'; xraySlider.set(steps[i].xray, true); }
+      if (steps[i].xray) easeXray(...steps[i].xray);
       if (mode === 'probe') light(enigma.trace(probe));
       update();
     }

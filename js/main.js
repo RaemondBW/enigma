@@ -1,3 +1,4 @@
+import './github.js';
 import { ROTORS, REFLECTORS, Rotor, idx, parsePlugboard } from './enigma.js';
 import { PathDiagram, positionSteppers } from './diagram.js';
 import { el, button, controls } from './ui.js';
